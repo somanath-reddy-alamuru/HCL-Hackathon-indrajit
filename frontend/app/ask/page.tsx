@@ -1,11 +1,11 @@
 "use client";
 
-import { useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import AnswerView from "../../components/AnswerView";
 import EvidencePanel from "../../components/EvidencePanel";
 import { api } from "../../lib/api";
-import type { AskResponse, Citation } from "../../lib/types";
+import type { Citation } from "../../lib/types";
+import { askStore, useStore } from "../../lib/store";
 
 const EXAMPLES = [
   { label: "Lookup", q: "What does PathRAG retrieve from the indexing graph, and how does it prune redundant information?" },
@@ -20,27 +20,22 @@ const EXAMPLES = [
 ];
 
 export default function AskPage() {
-  const [question, setQuestion] = useState("");
-  const [resp, setResp] = useState<AskResponse | null>(null);
-  const [selected, setSelected] = useState<Citation | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { question, asked, resp, selected, loading, error } = useStore(askStore);
+  const setQuestion = (question: string) => askStore.set({ question });
+  const setSelected = (selected: Citation | null) => askStore.set({ selected });
 
   async function ask(q: string) {
     const text = q.trim();
-    if (text.length < 3 || loading) return;
-    setQuestion(text);
-    setLoading(true);
-    setError("");
-    setSelected(null);
+    // Read live store state: a request may still be running from before the user left this tab.
+    if (text.length < 3 || askStore.get().loading) return;
+    askStore.set({ question: text, asked: text, loading: true, error: "", selected: null });
     try {
       const r = await api.ask(text);
-      setResp(r);
-      setSelected(r.sections[0]?.claims[0]?.citations[0] || null);
+      askStore.set({ resp: r, selected: r.sections[0]?.claims[0]?.citations[0] || null });
     } catch (e: any) {
-      setError(e.message);
+      askStore.set({ error: e.message });
     } finally {
-      setLoading(false);
+      askStore.set({ loading: false });
     }
   }
 
@@ -65,13 +60,16 @@ export default function AskPage() {
             </form>
             <div className="row">
               {EXAMPLES.map((ex) => (
-                <button key={ex.label} className="chip" onClick={() => ask(ex.q)} title={ex.q}>{ex.label}</button>
+                <button key={ex.label} className="chip" onClick={() => ask(ex.q)} title={ex.q} disabled={loading}>{ex.label}</button>
               ))}
             </div>
           </div>
           {loading && (
-            <div className="card row muted"><Loader2 size={18} className="spin" />
-              Routing the question, retrieving evidence, generating and verifying citations…</div>
+            <div className="card stack muted">
+              <div className="row"><Loader2 size={18} className="spin" />
+                Routing the question, retrieving evidence, generating and verifying citations…</div>
+              {asked && <div className="small">Question: <b>{asked}</b></div>}
+            </div>
           )}
           {error && <div className="banner bad">{error}</div>}
           {resp && !loading && (
