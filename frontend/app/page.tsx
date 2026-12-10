@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronRight, Loader2, UploadCloud } from "lucide-react";
 import { api, figureUrl } from "../lib/api";
 import type { Figure, Paper } from "../lib/types";
+import { libraryStore, useStore } from "../lib/store";
 
 function StatusPill({ p }: { p: Paper }) {
   const cls = p.status === "indexed" ? "b-paper" : p.status === "failed" ? "b-bad"
@@ -62,9 +63,11 @@ function PaperDetail({ p }: { p: Paper }) {
 export default function LibraryPage() {
   const [papers, setPapers] = useState<Paper[]>([]);
   const [open, setOpen] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const [over, setOver] = useState(false);
-  const [msg, setMsg] = useState<{ kind: "ok" | "bad"; text: string } | null>(null);
+  // Upload status is kept in a module-level store so it survives switching tabs mid-upload.
+  const { busy, msg } = useStore(libraryStore);
+  const setBusy = (busy: boolean) => libraryStore.set({ busy });
+  const setMsg = (msg: { kind: "ok" | "bad"; text: string } | null) => libraryStore.set({ msg });
   const input = useRef<HTMLInputElement>(null);
 
   const load = useCallback(() => api.papers().then(setPapers).catch((e) => setMsg({ kind: "bad", text: e.message })), []);
@@ -78,6 +81,7 @@ export default function LibraryPage() {
   async function upload(files: File[]) {
     const pdfs = files.filter((f) => f.name.toLowerCase().endsWith(".pdf"));
     if (!pdfs.length) return setMsg({ kind: "bad", text: "Please choose PDF files." });
+    if (libraryStore.get().busy) return;
     setBusy(true);
     setMsg(null);
     try {
@@ -125,7 +129,7 @@ export default function LibraryPage() {
         <div style={{ fontWeight: 600, marginTop: 8 }}>Drop research-paper PDFs here, or click to choose</div>
         <div className="small muted">PDF only · up to 30 MB and 80 pages each · up to 10 files at once</div>
         <input ref={input} type="file" accept="application/pdf" multiple hidden
-          onChange={(e) => upload(Array.from(e.target.files || []))} />
+          onChange={(e) => { upload(Array.from(e.target.files || [])); e.target.value = ""; }} />
       </div>
       {msg && <div className={`banner ${msg.kind === "ok" ? "info" : "bad"}`} style={{ marginBottom: 16 }}>{msg.text}</div>}
 

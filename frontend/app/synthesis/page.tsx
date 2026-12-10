@@ -1,29 +1,27 @@
 "use client";
 
-import { useState } from "react";
 import { Loader2, Sparkles } from "lucide-react";
 import AnswerView from "../../components/AnswerView";
 import EvidencePanel from "../../components/EvidencePanel";
 import { api } from "../../lib/api";
-import type { AskResponse, Citation } from "../../lib/types";
+import type { Citation } from "../../lib/types";
+import { synthesisStore, useStore } from "../../lib/store";
 
 export default function SynthesisPage() {
-  const [focus, setFocus] = useState("");
-  const [resp, setResp] = useState<AskResponse | null>(null);
-  const [selected, setSelected] = useState<Citation | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const { focus, resp, selected, loading, error } = useStore(synthesisStore);
+  const setFocus = (focus: string) => synthesisStore.set({ focus });
+  const setSelected = (selected: Citation | null) => synthesisStore.set({ selected });
 
   async function run() {
-    setLoading(true);
-    setError("");
-    setSelected(null);
+    const s = synthesisStore.get();
+    if (s.loading) return;
+    synthesisStore.set({ loading: true, error: "", selected: null });
     try {
-      setResp(await api.synthesis(focus.trim() || undefined));
+      synthesisStore.set({ resp: await api.synthesis(s.focus.trim() || undefined) });
     } catch (e: any) {
-      setError(e.message);
+      synthesisStore.set({ error: e.message });
     } finally {
-      setLoading(false);
+      synthesisStore.set({ loading: false });
     }
   }
 
