@@ -12,6 +12,7 @@ import urllib.request
 
 from app import config, db
 from app.ingest.pipeline import ingest_paper
+from app.llm import client as llm
 from app.main import load_catalogue
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -57,12 +58,19 @@ def main() -> None:
             continue
         log.info("Indexing %s %s", paper.paper_id, paper.title[:60])
         ingest_paper(paper, pdf)
+        if llm.daily_limit_hit():
+            db.set_paper_status(paper.paper_id, "failed", "Gemini daily quota reached during indexing")
+            log.error("Gemini daily quota reached while indexing %s. Stopping; rerun build_index after the "
+                      "quota resets or with another key. Finished papers are kept.", paper.paper_id)
+            break
         status = db.get_paper(paper.paper_id)
         log.info("%s -> %s %s", paper.paper_id, status.status, status.error or "")
 
     ok = sum(p.status == "indexed" for p in db.list_papers())
     log.info("Done: %d papers indexed", ok)
 
+    if llm.daily_limit_hit():
+        return
     # Download the small reranker model now, so the server does not fetch it on its first question.
     from app.retrieval import search
     search._get_ranker()
