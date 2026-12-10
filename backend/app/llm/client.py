@@ -45,18 +45,47 @@ def _wait_turn() -> None:
         _last_call = time.time()
 
 
+_daily_limit_hit = False
+
+
+def daily_limit_hit() -> bool:
+    """True once Gemini has said the daily quota is used up; no more calls are made after that."""
+    return _daily_limit_hit
+
+
+def _is_daily_quota(msg: str) -> bool:
+    return "429" in msg and ("PerDay" in msg or "per day" in msg)
+
+
+def _minute_retry_delay(msg: str) -> Optional[float]:
+    if "429" not in msg and "RESOURCE_EXHAUSTED" not in msg:
+        return None
+    m = re.search(r"retry in ([0-9.]+)s", msg)
+    return min(float(m.group(1)) + 1, 90.0) if m else 30.0
+
+
 def call_with_retry(fn, retries: int = 2):
-    """Run a Gemini call; retry on errors with backoff; raise LLMUnavailable at the end."""
+    """Run a Gemini call; retry on errors with backoff; raise LLMUnavailable at the end.
+    Daily-quota errors stop immediately (and block later calls) so no requests are wasted."""
+    global _daily_limit_hit
+    if _daily_limit_hit:
+        raise LLMUnavailable("Gemini daily quota reached; no further calls until it resets")
     delay = 4.0
     for attempt in range(retries + 1):
         _wait_turn()
         try:
             return fn()
         except Exception as exc:  # network, quota, server errors
-            log.warning("Gemini call failed (attempt %d): %s", attempt + 1, exc)
+            msg = str(exc)
+            if _is_daily_quota(msg):
+                _daily_limit_hit = True
+                log.error("Gemini daily quota reached; stopping Gemini calls.")
+                raise LLMUnavailable(msg) from exc
+            log.warning("Gemini call failed (attempt %d): %s", attempt + 1, msg[:300])
             if attempt == retries:
-                raise LLMUnavailable(str(exc)) from exc
-            time.sleep(delay)
+                raise LLMUnavailable(msg) from exc
+            wait = _minute_retry_delay(msg)
+            time.sleep(wait if wait is not None else delay)
             delay *= 2
 
 
