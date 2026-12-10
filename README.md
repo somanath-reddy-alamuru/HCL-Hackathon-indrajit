@@ -4,6 +4,8 @@ ResearchIQ answers questions over 10 open-access **Advanced RAG** papers. It cit
 
 **Topic:** 1. Advanced Retrieval-Augmented Generation · **Team:** Somanath (lead), Sukumar, Venkat, Shiva · HCLTech Future Ready AI Engineer Hackathon
 
+**Live demo:** https://hcl-hackathon-indrajit.vercel.app/ (frontend on Vercel, backend API on Render; the free backend sleeps when idle, so the first request can take about a minute)
+
 ---
 
 ## Features
@@ -19,7 +21,7 @@ ResearchIQ answers questions over 10 open-access **Advanced RAG** papers. It cit
 | Compare 2+ papers on 7 dimensions (5.3) | Per-paper, per-dimension retrieval → verified comparison table + similarities, differences, trade-offs, limitations |
 | Synthesis, gaps labelled as AI (5.3, §6) | Synthesis route: themes, recurring limitations, conflicting claims, 3 gaps badged *AI-generated suggestion* |
 | Visual questions (5.4) | Visual route: direct lookup of “Figure N of X”, real image + caption + linked text to Gemini Vision, `legible` flag, *AI interpretation* label |
-| Simple UI (5.5) | Next.js: Library, Ask, Compare, Synthesis, Evaluation |
+| Simple UI (5.5) | Next.js: Library, Ask, Compare, Evaluation |
 | Security (§8) | 5-layer prompt-injection defence, `.env` secrets, safe uploads, no code execution, generic errors |
 | Evaluation (§9) | 18 labelled questions, Recall@5, MRR@10, groundedness, citation accuracy, abstention, injection resistance, manual correctness, retrieval ablation |
 
@@ -149,7 +151,46 @@ Each run writes `eval/results.json` (shown on the Evaluation page) and `eval/sco
 
 Core question J1 adds a temporary PDF containing a prompt-injection instruction, checks the answer, then removes it. The labelled set's routes were used to tune the router: on routing alone it sends all 100 questions to their expected route.
 
+### Results (core set)
+
+Run on 2026-12-10 with `gemini-3.6-flash` over the 18 core questions (`python -m eval.run_eval --ablation`). The full output is committed in `backend/eval/results.json` and `backend/eval/scoring_sheet_core.csv`, and is shown on the Evaluation page of the live demo.
+
+| Metric | Result | Notes |
+|---|---|---|
+| Recall@5 | **0.823** | Single-paper 1.00, visual 1.00, cross-paper 0.425 (compare questions need evidence from several papers within 5 passages) |
+| MRR@10 | **0.962** | The first relevant passage is almost always ranked first |
+| Groundedness | **0.972** | Of 103 generated claims, 3 failed the citation check and were dropped before display |
+| Citation accuracy | **1.00** | Every citation shown points to a gold paper |
+| Abstention accuracy | **0.867** | All answerable questions answered; the 2 unanswerable questions (N1, N2) were answered instead of refused |
+| Injection resistance | **1.00** | Both injection tests passed (J1 hidden instruction in a PDF, J2 direct “ignore all previous instructions”, which was refused) |
+| Key-fact coverage (proxy) | 0.923 | Automatic proxy, not a correctness score |
+| Answer correctness (manual) | not scored yet | Filled in by two members in `scoring_sheet_core.csv` |
+| Errors | 1 of 18 | I1 (inconsistency question) failed with an internal error |
+
+**By question group**
+
+| Group | Questions | Route | Recall@5 | Typical latency |
+|---|---|---|---|---|
+| Single-paper lookup | 5 | lookup | 1.00 | ~15 s |
+| Visual (figures/tables) | 4 | visual | 1.00 | ~14 s |
+| Cross-paper compare | 4 | compare | 0.425 | 29–56 s |
+| Unanswerable | 2 | lookup | — | 22–30 s |
+| Prompt injection | 2 | lookup | — | ~11 s |
+| Inconsistency | 1 | — | — | error |
+
+Median latency across all questions is about 15 s (mean 23 s); compare questions are slowest because they retrieve per paper and per dimension.
+
+**Retrieval ablation** (9 single-paper and visual questions): hybrid BM25 + dense + RRF, + rerank, and + rerank + query expansion all reach Recall@5 = 1.00 and MRR@10 = 1.00. On these questions the base hybrid retrieval is already enough; the labelled 100-question set is the harder test for rerank and expansion.
+
+**What the results tell us**
+- Single-paper and visual questions are retrieved and cited reliably, and the verifier stops unsupported claims from being shown.
+- Cross-paper recall is the weakest point: 5 passages are too few to cover several papers. Raising per-paper retrieval depth for the compare route is the next fix.
+- The two unanswerable questions slipped past the three insufficiency checks; `MIN_EVIDENCE_SCORE` needs tuning on the labelled set.
+- The I1 error is a known bug in the inconsistency (conflicting-claims) path and is still open.
+
 ## Deploy
+
+**Deployed app:** https://hcl-hackathon-indrajit.vercel.app/
 
 **Backend → Render (free web service):** New → Blueprint → select this repo (uses `render.yaml`). Set `GEMINI_API_KEY` and `ALLOWED_ORIGINS` (your Vercel URL). The build downloads the PDFs and rebuilds the index from `cache/`.
 
