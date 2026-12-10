@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { BarChart3, Columns2, Library, MessageSquareText, Sparkles } from "lucide-react";
+import { BarChart3, Columns2, Library, MessageSquareText } from "lucide-react";
 import { api } from "../lib/api";
 import type { Health } from "../lib/types";
 
@@ -11,7 +11,6 @@ const links = [
   { href: "/", label: "Library", icon: Library },
   { href: "/ask", label: "Ask", icon: MessageSquareText },
   { href: "/compare", label: "Compare", icon: Columns2 },
-  { href: "/synthesis", label: "Synthesis", icon: Sparkles },
   { href: "/evaluation", label: "Evaluation", icon: BarChart3 },
 ];
 

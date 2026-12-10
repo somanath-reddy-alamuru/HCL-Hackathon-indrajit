@@ -61,8 +61,6 @@ export const compareStore = createStore<Answer & { chosen: string[]; aspects: st
   aspects: ASPECTS,
 });
 
-export const synthesisStore = createStore<Answer & { focus: string }>({ ...emptyAnswer, focus: "" });
-
 export const libraryStore = createStore<{ busy: boolean; msg: { kind: "ok" | "bad"; text: string } | null }>({
   busy: false,
   msg: null,
