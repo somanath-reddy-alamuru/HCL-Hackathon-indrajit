@@ -1,0 +1,19 @@
+# secrets
+.env
+.env.local
+frontend/.env.local
+
+# generated data (PDFs are never committed: licences)
+backend/data/
+*.pdf
+
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# node
+frontend/node_modules/
+frontend/.next/
+frontend/next-env.d.ts
+frontend/tsconfig.tsbuildinfo
