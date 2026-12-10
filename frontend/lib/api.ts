@@ -35,8 +35,6 @@ export const api = {
   },
   ask: (question: string, paper_ids?: string[]) => request<AskResponse>("/api/ask", json({ question, paper_ids })),
   compare: (paper_ids: string[], aspects?: string[]) => request<AskResponse>("/api/compare", json({ paper_ids, aspects })),
-  synthesis: (focus?: string, paper_ids?: string[]) =>
-    request<AskResponse>("/api/synthesis", json({ focus: focus || null, paper_ids: paper_ids?.length ? paper_ids : null })),
   evalResults: () => request<any>("/api/eval/results"),
 };
 
